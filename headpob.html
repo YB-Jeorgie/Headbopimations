@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Headbop BPM Animator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #79b8c9; /* Default tone matching your photo */
+      color: #ffffff;
+      padding: 20px;
+      transition: background-color 0.5s ease;
+    }
+
+    .stage {
+      width: 280px;
+      height: 340px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+      overflow: hidden;
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.15);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+      backdrop-filter: blur(8px);
+    }
+
+    #avatar {
+      max-width: 90%;
+      max-height: 90%;
+      border-radius: 18px;
+      transform-origin: bottom center;
+      will-change: transform;
+      display: none;
+    }
+
+    .placeholder {
+      text-align: center;
+      padding: 20px;
+      font-size: 0.95rem;
+      opacity: 0.9;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 340px;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 18px;
+      border-radius: 20px;
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .upload-btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      text-align: center;
+      background: #ffffff;
+      color: #1a2a33;
+      font-weight: 700;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #ffffff;
+      cursor: pointer;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
+    button.active {
+      background: #ffffff;
+      color: #1a2a33;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="stage">
+    <div class="placeholder" id="placeholder">Tap "Choose Photo" below to load your picture</div>
+    <img id="avatar" alt="Animated Portrait" />
+  </div>
+
+  <div class="controls">
+    <label class="upload-btn">
+      Choose Photo
+      <input type="file" id="fileInput" accept="image/*" />
+    </label>
+
+    <div class="row">
+      <span>Tempo</span>
+      <span id="bpmLabel">120 BPM</span>
+    </div>
+    <input type="range" id="bpmSlider" min="40" max="220" value="120" />
+
+    <div class="btn-group">
+      <button id="toggleBtn" class="active">Pause</button>
+      <button id="tapBtn">Tap BPM</button>
+    </div>
+  </div>
+
+  <canvas id="colorCanvas" style="display:none;"></canvas>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const avatar = document.getElementById('avatar');
+    const placeholder = document.getElementById('placeholder');
+    const bpmSlider = document.getElementById('bpmSlider');
+    const bpmLabel = document.getElementById('bpmLabel');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const tapBtn = document.getElementById('tapBtn');
+    const canvas = document.getElementById('colorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let bpm = 120;
+    let isPlaying = true;
+    let lastTime = performance.now();
+    let phase = 0;
+    let tapTimes = [];
+
+    // Load photo and extract dominant color
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        avatar.src = event.target.result;
+        avatar.onload = () => {
+          placeholder.style.display = 'none';
+          avatar.style.display = 'block';
+          matchBackgroundColor(avatar);
+        };
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Sample average color from the image for the background
+    function matchBackgroundColor(img) {
+      canvas.width = 32;
+      canvas.height = 32;
+      ctx.drawImage(img, 0, 0, 32, 32);
+      const data = ctx.getImageData(0, 0, 32, 32).data;
+
+      let r = 0, g = 0, b = 0, count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+        count++;
+      }
+
+      r = Math.round(r / count);
+      g = Math.round(g / count);
+      b = Math.round(b / count);
+      document.body.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+    }
+
+    // BPM Slider
+    bpmSlider.addEventListener('input', (e) => {
+      bpm = Number(e.target.value);
+      bpmLabel.textContent = `${bpm} BPM`;
+    });
+
+    // Play / Pause
+    toggleBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      toggleBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      toggleBtn.classList.toggle('active', isPlaying);
+    });
+
+    // Tap Tempo
+    tapBtn.addEventListener('click', () => {
+      const now = performance.now();
+      tapTimes.push(now);
+      if (tapTimes.length > 4) tapTimes.shift();
+
+      if (tapTimes.length >= 2) {
+        let intervals = 0;
+        for (let i = 1; i < tapTimes.length; i++) {
+          intervals += tapTimes[i] - tapTimes[i - 1];
+        }
+        const avgMs = intervals / (tapTimes.length - 1);
+        bpm = Math.min(220, Math.max(40, Math.round(60000 / avgMs)));
+        bpmSlider.value = bpm;
+        bpmLabel.textContent = `${bpm} BPM`;
+      }
+    });
+
+    // Smooth headbop animation loop synced to BPM
+    function animate(now) {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (isPlaying) {
+        const beatsPerSecond = bpm / 60;
+        phase += dt * beatsPerSecond * Math.PI * 2;
+
+        // Sharp downward bop on the beat + subtle side tilt
+        const beatWave = Math.pow((Math.sin(phase) + 1) / 2, 2);
+        const tilt = Math.sin(phase * 0.5) * 4;
+        const translateY = beatWave * 16;
+        const scaleY = 1 - beatWave * 0.05;
+        const scaleX = 1 + beatWave * 0.03;
+
+        avatar.style.transform = `translateY(${translateY}px) rotate(${tilt}deg) scale(${scaleX}, ${scaleY})`;
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
